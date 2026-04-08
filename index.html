@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frame Cut Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: #f5f5f5;
+    color: #222;
+    line-height: 1.5;
+    padding: 1.5rem;
+  }
+
+  h1 { font-size: 1.5rem; margin-bottom: 1rem; }
+  h1 .unit-note { color: #888; font-weight: 400; }
+  h2 { font-size: 1.15rem; margin: 1.75rem 0 .75rem; }
+  h2.assembled-heading { margin-top: 1rem; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .input-panel {
+    background: #fff;
+    border-radius: 0;
+    padding: 1.25rem;
+    border: 1px solid #222;
+    align-self: start;
+    position: sticky;
+    top: 1.5rem;
+  }
+
+  .field { margin-bottom: .85rem; }
+  .field label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .2rem; color: #555; }
+  .field input[type="number"] {
+    width: 100%;
+    padding: .45rem .6rem;
+    border: 1px solid #ccc;
+    border-radius: 0;
+    font-size: .95rem;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .field input[type="number"]:focus { outline: none; border-color: #4a90d9; box-shadow: 0 0 0 2px rgba(74,144,217,.25); }
+
+  .mat-toggle { display: flex; align-items: center; gap: .5rem; cursor: pointer; font-size: .9rem; margin-bottom: .85rem; }
+  .mat-toggle input { width: 16px; height: 16px; accent-color: #4a90d9; }
+  .mat-field { display: none; }
+  .mat-field.visible { display: block; }
+
+  .history-section { margin-top: 1rem; border-top: 1px solid #eee; padding-top: .75rem; }
+  .history-section h3 { font-size: .85rem; color: #555; margin-bottom: .5rem; }
+  .save-row { display: flex; gap: .35rem; margin-bottom: .6rem; }
+  .save-row input {
+    flex: 1;
+    padding: .35rem .5rem;
+    border: 1px solid #ccc;
+    border-radius: 0;
+    font-size: .82rem;
+  }
+  .save-row input:focus { outline: none; border-color: #4a90d9; }
+  .btn-save {
+    padding: .35rem .7rem;
+    background: #4a90d9;
+    color: #fff;
+    border: none;
+    border-radius: 0;
+    font-size: .8rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-save:hover { background: #3a7bc8; }
+  .history-list { list-style: none; max-height: 200px; overflow-y: auto; }
+  .history-entry {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .3rem 0;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: .8rem;
+  }
+  .history-entry:last-child { border-bottom: none; }
+  .history-entry .h-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; color: #4a90d9; }
+  .history-entry .h-name:hover { text-decoration: underline; }
+  .history-entry .h-date { color: #999; font-size: .72rem; white-space: nowrap; }
+  .history-entry .h-del { background: none; border: none; color: #c55; cursor: pointer; font-size: .85rem; padding: 0 2px; line-height: 1; }
+  .history-entry .h-del:hover { color: #a00; }
+  .history-empty { font-size: .8rem; color: #999; font-style: italic; }
+
+  .output-panel { min-width: 0; }
+
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .9rem;
+    background: #fff;
+    border: 1px solid #222;
+  }
+  .summary-table th, .summary-table td { padding: .5rem .75rem; text-align: left; white-space: nowrap; }
+  .summary-table tr + tr th, .summary-table tr + tr td { box-shadow: inset 0 1px 0 #ddd; }
+  .summary-table th { background: #fafafa; font-weight: 600; color: #555; font-size: .95rem; }
+  .summary-table td { font-family: 'IBM Plex Mono', monospace; font-size: .9rem; }
+
+  .formula { font-family: 'IBM Plex Mono', monospace; background: #fff3cd; padding: 0 3px; border-radius: 0; font-weight: 600; cursor: help; }
+  .formula-legend { font-size: .82rem; background: #fff3cd; padding: .4rem .7rem; border-radius: 0; border: 1px solid #222; margin-bottom: .75rem; }
+
+  .main-row { display: flex; gap: 1.5rem; align-items: stretch; }
+  .main-row .summary-col { flex: 0 0 auto; min-width: 0; }
+  .main-row .cs-col { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+  .main-row .cut-col { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+  .cs-col .cross-section { flex: 1; display: flex; align-items: center; justify-content: center; margin-top: 0; }
+  .cs-col .cross-section svg { max-width: 100%; height: auto; }
+  .pieces-stacked { display: flex !important; flex-direction: column; gap: 0; flex: 1; }
+  .pieces-stacked .piece-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+  .diagram-container {
+    background: #fff;
+    border-radius: 0;
+    padding: 1.25rem;
+    border: 1px solid #222;
+    margin-top: .75rem;
+    overflow: auto;
+  }
+  .diagram-container svg { display: block; margin: 0 auto; }
+  .frame-svg { width: 100%; max-width: 520px; max-height: 500px; height: auto; }
+
+  .pieces-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-top: .5rem;
+  }
+  .pieces-grid.pieces-stacked { gap: 0; margin-top: 0; }
+  .piece-card {
+    background: #fff;
+    border-radius: 0;
+    padding: 1.25rem;
+    border: 1px solid #222;
+    text-align: center;
+  }
+  .pieces-stacked .piece-card + .piece-card { border-top: none; }
+  .piece-card h3 { font-size: .9rem; margin-bottom: .5rem; color: #555; }
+  .piece-card svg { display: block; margin: 0 auto; }
+
+  .btn-print {
+    display: inline-block;
+    margin-top: 1.5rem;
+    padding: .6rem 1.5rem;
+    background: #4a90d9;
+    color: #fff;
+    border: none;
+    border-radius: 0;
+    font-size: .95rem;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .btn-print:hover { background: #3a7bc8; }
+
+  @media (max-width: 780px) {
+    .layout { grid-template-columns: 1fr; }
+    .input-panel { position: static; }
+    .main-row { flex-wrap: wrap; }
+    .main-row .summary-col { flex: 0 0 100%; }
+    .pieces-stacked { flex-direction: row !important; }
+  }
+
+  @media print {
+    @page { margin: 8mm; }
+    body { padding: 0; background: #fff; font-size: 8pt; line-height: 1.25; }
+    .input-panel, .btn-print { display: none !important; }
+    h1 { font-size: 12pt; margin-bottom: 3px; }
+    h2 { font-size: 9pt; margin: 4px 0 2px; }
+    .layout { display: block !important; }
+    .output-panel { box-shadow: none; }
+
+    .main-row {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      flex-direction: row !important;
+      gap: 6px;
+      align-items: stretch !important;
+      width: 100%;
+      max-height: 35vh;
+      overflow: hidden;
+    }
+    * { page-break-inside: avoid; }
+    .main-row .summary-col {
+      flex: 0 0 auto !important;
+      min-width: 0;
+    }
+    .main-row .cs-col {
+      flex: 1 1 0% !important;
+      min-width: 0;
+    }
+    .main-row .cut-col {
+      flex: 1 1 0% !important;
+      min-width: 0;
+    }
+
+    .summary-table { font-size: 7.5pt; }
+    .summary-table th, .summary-table td { padding: 1px 5px; }
+
+    .cross-section { text-align: center; padding: 2px !important; }
+    .cross-section svg { max-width: 100%; height: auto; }
+
+    .diagram-container { border: 1px solid #222; padding: 3px; margin-top: 2px; }
+
+    .frame-diagram { text-align: center; max-height: 65vh; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .frame-svg { max-height: 62vh; width: auto; max-width: 100%; margin: 0 auto; }
+
+    .pieces-grid { gap: 3px; margin-top: 2px; }
+    .pieces-stacked { display: flex !important; flex-direction: column !important; }
+    .piece-card { border: 1px solid #222; padding: 3px; }
+    .piece-card h3 { font-size: 7pt; margin-bottom: 1px; }
+    .piece-card svg { width: 100%; height: auto; }
+  }
+</style>
+</head>
+<body>
+
+<h1 id="mainTitle">Frame Cut Planner <span class="unit-note">— all dimensions in millimeters</span></h1>
+
+<div class="layout">
+  <div class="input-panel">
+    <div class="field">
+      <label for="picW">Picture width</label>
+      <input type="number" id="picW" value="216" min="1">
+    </div>
+    <div class="field">
+      <label for="picH">Picture height</label>
+      <input type="number" id="picH" value="279" min="1">
+    </div>
+    <div class="field">
+      <label for="woodW">Wood profile width</label>
+      <input type="number" id="woodW" value="20" min="1">
+    </div>
+    <div class="field">
+      <label for="woodH">Wood profile height / depth</label>
+      <input type="number" id="woodH" value="20" min="1">
+    </div>
+
+    <label class="mat-toggle">
+      <input type="checkbox" id="matToggle"> Add mat / cardboard border
+    </label>
+
+    <div class="field mat-field" id="matField">
+      <label for="border">Mat border width</label>
+      <input type="number" id="border" value="15" min="0">
+    </div>
+
+    <div class="field">
+      <label for="grooveW">Groove width</label>
+      <input type="number" id="grooveW" value="5" min="1">
+    </div>
+    <div class="field">
+      <label for="grooveLip">Front lip thickness</label>
+      <input type="number" id="grooveLip" value="5" min="1">
+    </div>
+
+    <label class="mat-toggle">
+      <input type="checkbox" id="formulaToggle"> Show formulas
+    </label>
+
+    <div class="history-section">
+      <h3>History</h3>
+      <div class="save-row">
+        <input type="text" id="historyName" placeholder="Name (optional)">
+        <button class="btn-save" id="btnSave">Save</button>
+      </div>
+      <ul class="history-list" id="historyList"></ul>
+    </div>
+  </div>
+
+  <div class="output-panel" id="output"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CURRENT_KEY = 'frame-planner-current';
+const HISTORY_KEY = 'frame-planner-history';
+
+function getInputs() {
+  const picW = Math.max(1, parseInt($('picW').value) || 0);
+  const picH = Math.max(1, parseInt($('picH').value) || 0);
+  const woodW = Math.max(1, parseInt($('woodW').value) || 0);
+  const woodH = Math.max(1, parseInt($('woodH').value) || 0);
+  const matOn = $('matToggle').checked;
+  const border = matOn ? Math.max(0, parseInt($('border').value) || 0) : 0;
+  const grooveOn = true;
+  const grooveW = Math.max(1, parseInt($('grooveW').value) || 0);
+  const grooveLip = Math.max(1, parseInt($('grooveLip').value) || 0);
+  return { picW, picH, woodW, woodH, border, matOn, grooveOn, grooveW, grooveLip };
+}
+
+function getRawInputs() {
+  return {
+    picW: $('picW').value,
+    picH: $('picH').value,
+    woodW: $('woodW').value,
+    woodH: $('woodH').value,
+    matOn: $('matToggle').checked,
+    border: $('border').value,
+    grooveW: $('grooveW').value,
+    grooveLip: $('grooveLip').value,
+  };
+}
+
+function applyInputs(cfg) {
+  $('picW').value = cfg.picW;
+  $('picH').value = cfg.picH;
+  $('woodW').value = cfg.woodW;
+  $('woodH').value = cfg.woodH;
+  $('matToggle').checked = !!cfg.matOn;
+  $('border').value = cfg.border || 15;
+  $('matField').classList.toggle('visible', !!cfg.matOn);
+  $('grooveW').value = cfg.grooveW || 5;
+  $('grooveLip').value = cfg.grooveLip || 5;
+}
+
+function saveCurrent() {
+  try { localStorage.setItem(CURRENT_KEY, JSON.stringify(getRawInputs())); } catch {}
+}
+
+function loadCurrent() {
+  try {
+    const s = localStorage.getItem(CURRENT_KEY);
+    if (s) { applyInputs(JSON.parse(s)); return true; }
+  } catch {}
+  return false;
+}
+
+function getHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  } catch { return []; }
+}
+
+function saveHistory(list) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch {}
+}
+
+function addToHistory() {
+  const name = $('historyName').value.trim();
+  const cfg = getRawInputs();
+  const entry = {
+    id: Date.now(),
+    name: name || `${cfg.picW}×${cfg.picH} / wood ${cfg.woodW}`,
+    date: new Date().toLocaleDateString(),
+    cfg,
+  };
+  const list = getHistory();
+  list.unshift(entry);
+  if (list.length > 20) list.length = 20;
+  saveHistory(list);
+  $('historyName').value = '';
+  renderHistory();
+}
+
+function loadFromHistory(id) {
+  const entry = getHistory().find(e => e.id === id);
+  if (!entry) return;
+  applyInputs(entry.cfg);
+  render();
+}
+
+function deleteFromHistory(id) {
+  saveHistory(getHistory().filter(e => e.id !== id));
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = getHistory();
+  const el = $('historyList');
+  if (!list.length) {
+    el.innerHTML = '<li class="history-empty">No saved configs yet.</li>';
+    return;
+  }
+  el.innerHTML = list.map(e => `<li class="history-entry">
+    <span class="h-name" data-load="${e.id}" title="Load: ${e.name}">${e.name}</span>
+    <span class="h-date">${e.date}</span>
+    <button class="h-del" data-del="${e.id}" title="Delete">&times;</button>
+  </li>`).join('');
+}
+
+$('historyList').addEventListener('click', (ev) => {
+  const loadId = ev.target.closest('[data-load]');
+  if (loadId) { loadFromHistory(+loadId.dataset.load); return; }
+  const delId = ev.target.closest('[data-del]');
+  if (delId) { deleteFromHistory(+delId.dataset.del); }
+});
+
+$('btnSave').addEventListener('click', addToHistory);
+
+function calculate(inp) {
+  const { picW, picH, woodW, woodH, border, grooveOn, grooveW, grooveLip } = inp;
+  const innerW = picW + 2 * border;
+  const innerH = picH + 2 * border;
+  const outerW = innerW + 2 * woodW;
+  const outerH = innerH + 2 * woodW;
+  const horiz = { short: innerW, long: innerW + 2 * woodW };
+  const vert  = { short: innerH, long: innerH + 2 * woodW };
+  const totalWood = 2 * horiz.long + 2 * vert.long;
+  const grooveDepth = grooveOn ? Math.max(0, woodH - grooveLip) : 0;
+  const tol = 1;
+  const glassW = grooveOn ? innerW + 2 * grooveW - 2 * tol : 0;
+  const glassH = grooveOn ? innerH + 2 * grooveW - 2 * tol : 0;
+  const matW = (grooveOn && border > 0) ? glassW : 0;
+  const matH = (grooveOn && border > 0) ? glassH : 0;
+  return { innerW, innerH, outerW, outerH, horiz, vert, totalWood,
+           picW, picH, border, woodW, woodH,
+           grooveOn, grooveW, grooveLip, grooveDepth,
+           glassW, glassH, matW, matH };
+}
+
+/* ── SVG helpers ── */
+function svgEl(tag, attrs = {}, children = '') {
+  const a = Object.entries(attrs).map(([k,v]) => `${k}="${v}"`).join(' ');
+  return `<${tag} ${a}>${children}</${tag}>`;
+}
+
+function dimLine(x1, y1, x2, y2, label, side, offset = 18) {
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  let lx = mx, ly = my, anchor = 'middle', rot = 0;
+  if (side === 'top')    { ly -= offset; }
+  else if (side === 'bottom') { ly += offset + 5; }
+  else if (side === 'left')   { lx -= offset; rot = -90; }
+  else if (side === 'right')  { lx += offset; rot = 90; }
+
+  let marks = '';
+  if (side === 'top' || side === 'bottom') {
+    marks += svgEl('line', { x1, y1: y1, x2: x1, y2: y1 - (side === 'top' ? 8 : -8), stroke: '#888', 'stroke-width': .7 });
+    marks += svgEl('line', { x1: x2, y1: y2, x2: x2, y2: y2 - (side === 'top' ? 8 : -8), stroke: '#888', 'stroke-width': .7 });
+  } else {
+    marks += svgEl('line', { x1, y1, x2: x1 - (side === 'left' ? 8 : -8), y2: y1, stroke: '#888', 'stroke-width': .7 });
+    marks += svgEl('line', { x1: x2, y1: y2, x2: x2 - (side === 'left' ? 8 : -8), y2: y2, stroke: '#888', 'stroke-width': .7 });
+  }
+
+  const transform = rot ? `transform="rotate(${rot},${lx},${ly})"` : '';
+  return marks +
+    svgEl('line', { x1, y1: side === 'left' || side === 'right' ? y1 : ly + (side === 'top' ? 10 : -10),
+                    x2, y2: side === 'left' || side === 'right' ? y2 : ly + (side === 'top' ? 10 : -10),
+                    stroke: '#888', 'stroke-width': .7,
+                    'marker-start': 'url(#arr)', 'marker-end': 'url(#arr)' }) +
+    `<text x="${lx}" y="${ly}" text-anchor="${anchor}" font-size="11" fill="#333" font-family="'IBM Plex Mono', monospace" ${transform}>${label}</text>`;
+}
+
+function buildFrameDiagram(r, formulaMode) {
+  const pad = 60;
+  const maxDraw = 400;
+  const scale = Math.min(maxDraw / r.outerW, maxDraw / r.outerH);
+  const dW = r.outerW * scale, dH = r.outerH * scale;
+  const wood = r.woodW * scale, bord = r.border * scale;
+  const svgW = dW + pad * 2, svgH = dH + pad * 2;
+
+  const ox = pad, oy = pad;
+
+  const defs = `<defs>
+    <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,1 L6,3 L0,5" fill="#888"/>
+    </marker>
+    <pattern id="woodHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#c8a96e" stroke-width="1.5"/>
+    </pattern>
+  </defs>`;
+
+  let shapes = '';
+
+  // outer frame rect
+  shapes += svgEl('rect', { x: ox, y: oy, width: dW, height: dH, fill: 'url(#woodHatch)', stroke: '#8B6914', 'stroke-width': 1.5, rx: 1 });
+  // inner opening
+  shapes += svgEl('rect', { x: ox + wood, y: oy + wood, width: dW - 2 * wood, height: dH - 2 * wood,
+    fill: r.border > 0 ? '#e8dcc8' : '#f0f0f0', stroke: '#999', 'stroke-width': 1 });
+
+  if (r.border > 0) {
+    // picture area inside mat
+    shapes += svgEl('rect', {
+      x: ox + wood + bord, y: oy + wood + bord,
+      width: dW - 2 * wood - 2 * bord, height: dH - 2 * wood - 2 * bord,
+      fill: '#f0f0f0', stroke: '#aaa', 'stroke-width': .8, 'stroke-dasharray': '4,2'
+    });
+  }
+
+  // 45-degree miter lines at corners
+  const miterLines = [
+    [ox, oy, ox + wood, oy + wood],
+    [ox + dW, oy, ox + dW - wood, oy + wood],
+    [ox, oy + dH, ox + wood, oy + dH - wood],
+    [ox + dW, oy + dH, ox + dW - wood, oy + dH - wood],
+  ];
+  miterLines.forEach(([x1,y1,x2,y2]) => {
+    shapes += svgEl('line', { x1, y1, x2, y2, stroke: '#d9534f', 'stroke-width': 1.2, 'stroke-dasharray': '3,2' });
+  });
+
+  // dimension lines
+  let dims = '';
+  const fm = formulaMode;
+  const outerWLabel = fm ? (r.border > 0 ? 'W+2B+2P' : 'W+2P') : `${r.outerW}`;
+  const outerHLabel = fm ? (r.border > 0 ? 'H+2B+2P' : 'H+2P') : `${r.outerH}`;
+  const innerWLabel = fm ? (r.border > 0 ? 'W+2B' : 'W') : `${r.innerW}`;
+  const innerHLabel = fm ? (r.border > 0 ? 'H+2B' : 'H') : `${r.innerH}`;
+  // outer width – top
+  dims += dimLine(ox, oy - 6, ox + dW, oy - 6, outerWLabel, 'top', 22);
+  // outer height – left
+  dims += dimLine(ox - 6, oy, ox - 6, oy + dH, outerHLabel, 'left', 14);
+  // inner width – bottom of opening
+  dims += dimLine(ox + wood, oy + dH + 6, ox + dW - wood, oy + dH + 6, innerWLabel, 'bottom', 14);
+  // inner height – right of opening
+  dims += dimLine(ox + dW + 6, oy + wood, ox + dW + 6, oy + dH - wood, innerHLabel, 'right', 14);
+
+  // labels
+  const cx = ox + dW / 2, cy = oy + dH / 2;
+  let labels = `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="11" fill="#666" font-family="'IBM Plex Sans', sans-serif">Picture</text>`;
+  labels += `<text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" fill="#999" font-family="'IBM Plex Mono', monospace">${fm ? 'W x H' : `${r.picW} x ${r.picH}`}</text>`;
+
+  if (r.border > 0) {
+    labels += `<text x="${ox + wood + bord / 2}" y="${cy}" text-anchor="middle" font-size="9" fill="#8B6914" font-family="'IBM Plex Sans', sans-serif" transform="rotate(-90,${ox + wood + bord / 2},${cy})">Mat ${fm ? 'B' : r.border}</text>`;
+  }
+
+  // 45° angle indicator at top-left
+  const arc = wood * 0.55;
+  shapes += `<path d="M ${ox + arc},${oy} A ${arc} ${arc} 0 0 1 ${ox},${oy + arc}" fill="none" stroke="#d9534f" stroke-width=".8"/>`;
+  shapes += `<text x="${ox + 8}" y="${oy + 14}" font-size="8" fill="#d9534f" font-family="'IBM Plex Mono', monospace">45°</text>`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" class="frame-svg">${defs}${shapes}${dims}${labels}</svg>`;
+}
+
+function buildPieceSVG(label, shortLen, longLen, woodW, isHorizontal, shortFormula, longFormula) {
+  const svgW = 260, svgH = 100;
+  const pad = 40;
+  const drawW = svgW - pad * 2;
+  const drawH = 30;
+  const cx = svgW / 2, topY = (svgH - drawH) / 2;
+
+  const miterX = drawH;
+
+  const pts = [
+    `${pad},${topY}`,
+    `${pad + drawW},${topY}`,
+    `${pad + drawW - miterX},${topY + drawH}`,
+    `${pad + miterX},${topY + drawH}`,
+  ].join(' ');
+
+  let svg = '';
+  svg += `<defs><pattern id="ph_${label}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="0" y1="0" x2="0" y2="5" stroke="#c8a96e" stroke-width="1.2"/></pattern></defs>`;
+  svg += svgEl('polygon', { points: pts, fill: `url(#ph_${label})`, stroke: '#8B6914', 'stroke-width': 1.2 });
+
+  // 45° dash lines
+  svg += svgEl('line', { x1: pad, y1: topY, x2: pad + miterX, y2: topY + drawH, stroke: '#d9534f', 'stroke-width': 1, 'stroke-dasharray': '3,2' });
+  svg += svgEl('line', { x1: pad + drawW, y1: topY, x2: pad + drawW - miterX, y2: topY + drawH, stroke: '#d9534f', 'stroke-width': 1, 'stroke-dasharray': '3,2' });
+
+  // angle arcs
+  const ar = 10;
+  svg += `<path d="M ${pad + ar},${topY} A ${ar} ${ar} 0 0 1 ${pad + ar * 0.7},${topY + ar * 0.7}" fill="none" stroke="#d9534f" stroke-width=".7"/>`;
+  svg += `<text x="${pad + 14}" y="${topY + 12}" font-size="7" fill="#d9534f" font-family="'IBM Plex Mono', monospace">45°</text>`;
+
+  const longDisplay = longFormula || longLen;
+  const shortDisplay = shortFormula || shortLen;
+  // long side dimension (top)
+  svg += `<text x="${cx}" y="${topY - 6}" text-anchor="middle" font-size="10" fill="#333"><tspan font-family="'IBM Plex Sans', sans-serif">Long: </tspan><tspan font-family="'IBM Plex Mono', monospace">${longDisplay}</tspan></text>`;
+  // short side dimension (bottom)
+  svg += `<text x="${cx}" y="${topY + drawH + 18}" text-anchor="middle" font-size="10" fill="#333"><tspan font-family="'IBM Plex Sans', sans-serif">Short: </tspan><tspan font-family="'IBM Plex Mono', monospace">${shortDisplay}</tspan></text>`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}">${svg}</svg>`;
+}
+
+function buildCrossSectionSVG(r, formulaMode) {
+  const s = 6;
+  const wW = r.woodW * s, wH = r.woodH * s;
+  const gW = r.grooveW * s, gLip = r.grooveLip * s;
+  const gDepth = r.grooveDepth * s;
+  const pad = 35;
+  const svgW = wW + pad * 2, svgH = wH + pad * 2;
+  const ox = pad, oy = pad;
+
+  let defs = `<defs>
+    <marker id="arr2" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,1 L6,3 L0,5" fill="#888"/>
+    </marker>
+    <pattern id="csHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="5" stroke="#c8a96e" stroke-width="1.2"/>
+    </pattern>
+  </defs>`;
+
+  let svg = '';
+  // wood outline (L-shape with groove)
+  const pts = [
+    `${ox},${oy}`,
+    `${ox + wW},${oy}`,
+    `${ox + wW},${oy + wH}`,
+    `${ox + gW},${oy + wH}`,
+    `${ox + gW},${oy + gLip}`,
+    `${ox},${oy + gLip}`,
+  ].join(' ');
+  svg += svgEl('polygon', { points: pts, fill: 'url(#csHatch)', stroke: '#8B6914', 'stroke-width': 1.5 });
+
+  // groove area (empty)
+  svg += svgEl('rect', { x: ox, y: oy + gLip, width: gW, height: gDepth,
+    fill: '#f0f0f0', stroke: '#aaa', 'stroke-width': .8, 'stroke-dasharray': '3,2' });
+
+  // labels
+  const arrAttr = { stroke: '#888', 'stroke-width': .7, 'marker-start': 'url(#arr2)', 'marker-end': 'url(#arr2)' };
+
+  const cfm = formulaMode;
+  // full width dim (top)
+  svg += svgEl('line', { x1: ox, y1: oy - 8, x2: ox + wW, y2: oy - 8, ...arrAttr });
+  svg += `<text x="${ox + wW / 2}" y="${oy - 14}" text-anchor="middle" font-size="10" fill="#333" font-family="'IBM Plex Mono', monospace">${cfm ? 'P' : r.woodW}</text>`;
+
+  // full height dim (right)
+  svg += svgEl('line', { x1: ox + wW + 8, y1: oy, x2: ox + wW + 8, y2: oy + wH, ...arrAttr });
+  svg += `<text x="${ox + wW + 12}" y="${oy + wH / 2}" text-anchor="start" font-size="10" fill="#333" font-family="'IBM Plex Mono', monospace" transform="rotate(90,${ox + wW + 12},${oy + wH / 2})">${cfm ? 'D' : r.woodH}</text>`;
+
+  // groove width dim (bottom)
+  svg += svgEl('line', { x1: ox, y1: oy + wH + 8, x2: ox + gW, y2: oy + wH + 8, ...arrAttr });
+  svg += `<text x="${ox + gW / 2}" y="${oy + wH + 22}" text-anchor="middle" font-size="9" fill="#333" font-family="'IBM Plex Mono', monospace">${cfm ? 'G' : r.grooveW}</text>`;
+
+  // front lip dim (left)
+  svg += svgEl('line', { x1: ox - 8, y1: oy, x2: ox - 8, y2: oy + gLip, ...arrAttr });
+  svg += `<text x="${ox - 12}" y="${oy + gLip / 2 + 3}" text-anchor="end" font-size="9" fill="#333" font-family="'IBM Plex Mono', monospace">${cfm ? 'L' : r.grooveLip}</text>`;
+
+  // groove depth dim (left, lower) + blade height callout
+  svg += svgEl('line', { x1: ox - 8, y1: oy + gLip, x2: ox - 8, y2: oy + wH, ...arrAttr });
+  svg += `<text x="${ox - 12}" y="${oy + gLip + gDepth / 2 - 2}" text-anchor="end" font-size="9" fill="#d9534f" font-weight="bold" font-family="'IBM Plex Mono', monospace">${cfm ? 'D-L' : r.grooveDepth}</text>`;
+  svg += `<text x="${ox - 12}" y="${oy + gLip + gDepth / 2 + 9}" text-anchor="end" font-size="7" fill="#d9534f" font-family="'IBM Plex Sans', sans-serif">blade ht.</text>`;
+
+  // "FRONT" label
+  svg += `<text x="${ox + wW / 2}" y="${oy + gLip / 2 + 3}" text-anchor="middle" font-size="8" fill="#666" font-family="'IBM Plex Sans', sans-serif">FRONT</text>`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" width="${Math.round(svgW)}" height="${Math.round(svgH)}">${defs}${svg}</svg>`;
+}
+
+/* ── Render ── */
+function v(val, formula) {
+  return $('formulaToggle').checked ? `<span class="formula" title="${val}">${formula}</span>` : val;
+}
+
+function render() {
+  const inp = getInputs();
+  const r = calculate(inp);
+  const f = $('formulaToggle').checked;
+  const W = 'W', H = 'H', P = 'P', D = 'D', B = 'B', G = 'G', L = 'L';
+
+  const name = $('historyName').value.trim();
+  $('mainTitle').innerHTML = name
+    ? `Frame Cut Planner — ${name} <span class="unit-note">— all dimensions in millimeters</span>`
+    : `Frame Cut Planner <span class="unit-note">— all dimensions in millimeters</span>`;
+
+  let html = '';
+
+  /* Summary | Cross-section | Cut list — all on one row */
+  html += '<div class="main-row">';
+
+  html += '<div class="summary-col">';
+  html += '<h2>Summary</h2>';
+  html += `<table class="summary-table">
+    <tr><th>Picture size</th><td>${v(r.picW, W)} &times; ${v(r.picH, H)}</td></tr>
+    ${r.border > 0 ? `<tr><th>Mat border</th><td>${v(r.border, B)} per side</td></tr>` : ''}
+    <tr><th>Wood profile</th><td>${v(r.woodW, P)} &times; ${v(r.woodH, D)}</td></tr>
+    <tr><th>Inner opening</th><td>${v(r.innerW, r.border > 0 ? `${W}+2${B}` : W)} &times; ${v(r.innerH, r.border > 0 ? `${H}+2${B}` : H)}</td></tr>
+    <tr><th>Outer frame size</th><td>${v(r.outerW, r.border > 0 ? `${W}+2${B}+2${P}` : `${W}+2${P}`)} &times; ${v(r.outerH, r.border > 0 ? `${H}+2${B}+2${P}` : `${H}+2${P}`)}</td></tr>
+    ${r.grooveOn ? `<tr><th>Groove (rabbet)</th><td>Width: ${v(r.grooveW, G)}<br>Lip: ${v(r.grooveLip, L)}</td></tr>
+    <tr><th>Blade height</th><td>${v(r.grooveDepth, `${D}-${L}`)}</td></tr>
+    <tr><th>Glass size</th><td>${v(r.glassW, r.border > 0 ? `${W}+2${B}+2${G}-2` : `${W}+2${G}-2`)} &times; ${v(r.glassH, r.border > 0 ? `${H}+2${B}+2${G}-2` : `${H}+2${G}-2`)}</td></tr>
+    <tr><th>Glass tolerance</th><td>${v(1, '1')} per side</td></tr>` : ''}
+    ${r.matW > 0 ? `<tr><th>Mat outer size</th><td>${v(r.matW, `${W}+2${B}+2${G}-2`)} &times; ${v(r.matH, `${H}+2${B}+2${G}-2`)}</td></tr>
+    <tr><th>Mat tolerance</th><td>${v(1, '1')} per side</td></tr>` : ''}
+    <tr><th>Total wood needed</th><td>${v(r.totalWood, `2&times;(${r.border > 0 ? `${W}+2${B}` : W}+2${P}) + 2&times;(${r.border > 0 ? `${H}+2${B}` : H}+2${P})`)}</td></tr>
+  </table>`;
+  html += '</div>';
+
+  if (r.grooveOn) {
+    html += '<div class="cs-col">';
+    html += '<h2>Cross-Section</h2>';
+    html += `<div class="diagram-container cross-section">${buildCrossSectionSVG(r, f)}</div>`;
+    html += '</div>';
+  }
+
+  html += '<div class="cut-col">';
+  html += '<h2>Cut List</h2>';
+  const hShortF = f ? (r.border > 0 ? `${W}+2${B}` : W) : null;
+  const hLongF  = f ? (r.border > 0 ? `${W}+2${B}+2${P}` : `${W}+2${P}`) : null;
+  const vShortF = f ? (r.border > 0 ? `${H}+2${B}` : H) : null;
+  const vLongF  = f ? (r.border > 0 ? `${H}+2${B}+2${P}` : `${H}+2${P}`) : null;
+  html += `<div class="pieces-grid pieces-stacked">
+    <div class="piece-card">
+      <h3>Top / Bottom &times; 2</h3>${buildPieceSVG('horiz', r.horiz.short, r.horiz.long, r.woodW, true, hShortF, hLongF)}
+    </div>
+    <div class="piece-card">
+      <h3>Left / Right &times; 2</h3>${buildPieceSVG('vert', r.vert.short, r.vert.long, r.woodW, false, vShortF, vLongF)}
+    </div>
+  </div>`;
+  html += '</div>';
+
+  html += '</div>';
+
+  html += '<h2 class="assembled-heading">Assembled Frame</h2>';
+  html += `<div class="diagram-container frame-diagram">${buildFrameDiagram(r, f)}</div>`;
+
+  /* Print button */
+  html += '<button class="btn-print" onclick="window.print()">Print / Save as PDF</button>';
+
+  $('output').innerHTML = html;
+}
+
+/* ── Event wiring ── */
+['picW','picH','woodW','woodH','border','grooveW','grooveLip'].forEach(id => {
+  $(id).addEventListener('input', () => { render(); saveCurrent(); });
+});
+
+$('historyName').addEventListener('input', render);
+
+$('matToggle').addEventListener('change', () => {
+  $('matField').classList.toggle('visible', $('matToggle').checked);
+  render();
+  saveCurrent();
+});
+
+
+$('formulaToggle').addEventListener('change', render);
+
+/* ── Init: restore last config + render ── */
+loadCurrent();
+renderHistory();
+render();
+</script>
+
+</body>
+</html>
